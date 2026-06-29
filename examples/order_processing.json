@@ -1,0 +1,50 @@
+{
+  "name": "order-processing",
+  "description": "Demo order workflow — send_email fails twice then succeeds on attempt 3",
+  "steps": [
+    {
+      "name": "create_order",
+      "type": "mock",
+      "timeoutSeconds": 5,
+      "maxAttempts": 3,
+      "backoffSeconds": 1,
+      "config": {
+        "durationMs": 300,
+        "shouldFailTimes": 0
+      }
+    },
+    {
+      "name": "deduct_stock",
+      "type": "mock",
+      "timeoutSeconds": 5,
+      "maxAttempts": 3,
+      "backoffSeconds": 1,
+      "config": {
+        "durationMs": 200,
+        "shouldFailTimes": 0
+      }
+    },
+    {
+      "name": "charge_payment",
+      "type": "mock",
+      "timeoutSeconds": 10,
+      "maxAttempts": 3,
+      "backoffSeconds": 2,
+      "config": {
+        "durationMs": 500,
+        "shouldFailTimes": 1
+      }
+    },
+    {
+      "name": "send_email",
+      "type": "mock",
+      "timeoutSeconds": 10,
+      "maxAttempts": 3,
+      "backoffSeconds": 2,
+      "config": {
+        "durationMs": 400,
+        "shouldFailTimes": 2
+      }
+    }
+  ]
+}

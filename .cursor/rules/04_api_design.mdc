@@ -1,0 +1,92 @@
+---
+description: REST API contract, request/response shape, and HTTP handler conventions for DurableFlow.
+globs: ["internal/api/**"]
+alwaysApply: false
+---
+
+# REST API Design
+
+## Endpoints (v0.1)
+
+```
+POST   /api/workflows                       Create workflow definition
+GET    /api/workflows                       List all workflows
+GET    /api/workflows/{workflowId}          Get workflow detail with steps
+POST   /api/workflows/{workflowId}/runs     Start a new workflow run
+GET    /api/runs/{runId}                    Get run status + all step run statuses
+GET    /api/runs/{runId}/events             Get full execution event history
+```
+
+No other endpoints in v0.1. Do not add `/health`, `/metrics`, or admin endpoints unless asked.
+
+## Request — Create Workflow
+
+```json
+{
+  "name": "order-processing",
+  "description": "Demo workflow",
+  "steps": [
+    {
+      "name": "create_order",
+      "type": "mock",
+      "timeoutSeconds": 5,
+      "maxAttempts": 3,
+      "backoffSeconds": 2,
+      "config": {
+        "durationMs": 300,
+        "shouldFailTimes": 0
+      }
+    }
+  ]
+}
+```
+
+## Response — GET /api/runs/{runId}
+
+```json
+{
+  "id": "uuid",
+  "workflowId": "uuid",
+  "status": "success",
+  "startedAt": "2026-06-29T10:00:00Z",
+  "finishedAt": "2026-06-29T10:00:05Z",
+  "errorMessage": "",
+  "steps": [
+    {
+      "name": "create_order",
+      "status": "success",
+      "attempt": 1,
+      "startedAt": "...",
+      "finishedAt": "...",
+      "errorMessage": ""
+    }
+  ]
+}
+```
+
+## Response — GET /api/runs/{runId}/events
+
+```json
+[
+  { "eventType": "WORKFLOW_STARTED", "message": "", "createdAt": "..." },
+  { "eventType": "STEP_STARTED", "message": "step=create_order attempt=1", "createdAt": "..." },
+  { "eventType": "STEP_SUCCEEDED", "message": "step=create_order attempt=1", "createdAt": "..." }
+]
+```
+
+## HTTP Handler Conventions
+
+- Parse JSON body with `json.NewDecoder(r.Body).Decode(&req)`.
+- Validate required fields in the handler before calling the engine.
+- Write errors as JSON: `{"error": "message"}` with appropriate status codes:
+  - 400 for bad request / validation failure
+  - 404 for not found
+  - 409 for conflicts (e.g., duplicate workflow name)
+  - 500 for unexpected internal errors
+- Never expose raw Go error strings to the client in production paths. Wrap them.
+- Handlers must not contain business logic — delegate to engine or repository methods.
+- Use `r.Context()` and pass it down to all engine/storage calls.
+
+## No Versioning Prefix in v0.1
+
+Use `/api/` prefix only. Do not add `/api/v1/` until there is an actual second version.

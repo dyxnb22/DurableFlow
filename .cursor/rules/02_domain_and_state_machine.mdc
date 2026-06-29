@@ -1,0 +1,126 @@
+---
+description: Domain model definitions, status enums, state machine transitions, and execution event rules.
+globs: ["internal/model/**", "internal/engine/**"]
+alwaysApply: false
+---
+
+# Domain Model and State Machine
+
+## Status Constants
+
+Define as typed string constants in `internal/model/`.
+
+```go
+type WorkflowStatus string
+
+const (
+    WorkflowStatusPending  WorkflowStatus = "pending"
+    WorkflowStatusRunning  WorkflowStatus = "running"
+    WorkflowStatusSuccess  WorkflowStatus = "success"
+    WorkflowStatusFailed   WorkflowStatus = "failed"
+    WorkflowStatusCanceled WorkflowStatus = "canceled"
+)
+
+type StepStatus string
+
+const (
+    StepStatusPending  StepStatus = "pending"
+    StepStatusRunning  StepStatus = "running"
+    StepStatusSuccess  StepStatus = "success"
+    StepStatusFailed   StepStatus = "failed"
+    StepStatusRetrying StepStatus = "retrying"
+    StepStatusTimeout  StepStatus = "timeout"
+    StepStatusSkipped  StepStatus = "skipped"
+)
+```
+
+## Valid State Transitions
+
+### Workflow Run
+
+```
+pending  → running
+running  → success
+running  → failed
+running  → canceled
+```
+
+### Step Run
+
+```
+pending  → running
+running  → success
+running  → failed
+running  → timeout
+failed   → retrying
+timeout  → retrying
+retrying → running
+failed   → skipped    (workflow has permanently failed; skip remaining steps)
+timeout  → skipped    (same condition)
+```
+
+**Any transition not listed above must be rejected.** The `ValidateTransition(from, to)` function in `state_machine.go` must return an error for invalid transitions. Never silently allow them.
+
+## Retry and Timeout Logic
+
+```
+On step failure or timeout:
+  if stepRun.Attempt < step.MaxAttempts:
+    transition to retrying
+    wait step.BackoffSeconds
+    transition to running, increment Attempt
+    re-execute
+  else:
+    transition to failed
+    transition all remaining pending/retrying steps to skipped
+    transition workflow to failed
+```
+
+Timeout is implemented by wrapping the executor call with `context.WithTimeout`.
+A deadline-exceeded error is treated as a timeout — not a permanent failure on its own.
+
+## Execution Events
+
+Every state transition must produce an `ExecutionEvent` written to the DB.
+
+Required event types:
+```
+WORKFLOW_STARTED
+STEP_STARTED          message must include attempt number
+STEP_SUCCEEDED        message must include attempt number
+STEP_FAILED           message must include attempt number and error
+STEP_RETRY_SCHEDULED  message must include next attempt number and backoff
+STEP_TIMEOUT          message must include attempt number
+WORKFLOW_SUCCEEDED
+WORKFLOW_FAILED       message must include which step caused failure
+```
+
+Never skip writing an event to save time or simplify code.
+
+## Executor Interface
+
+Defined in `internal/executor/executor.go`:
+
+```go
+type ExecutionResult struct {
+    Success bool
+    Output  string
+    Error   string
+}
+
+type Executor interface {
+    Execute(ctx context.Context, step model.WorkflowStep, attempt int) ExecutionResult
+}
+```
+
+### Mock Executor Config (`config_json` fields)
+
+```json
+{
+  "durationMs": 300,
+  "shouldFailTimes": 2
+}
+```
+
+`shouldFailTimes: 2` means the first 2 calls return failure; the 3rd call returns success.
+The mock sleeps `durationMs` milliseconds to simulate work, respecting context cancellation.

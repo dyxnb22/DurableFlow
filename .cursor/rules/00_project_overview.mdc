@@ -1,0 +1,48 @@
+---
+description: DurableFlow project identity, purpose, and hard constraints that apply to every file in the repo.
+globs:
+alwaysApply: true
+---
+
+# DurableFlow — Project Identity
+
+DurableFlow is a **lightweight durable workflow orchestration engine** written in Go.
+
+It is a backend infrastructure learning project. It is NOT an AI project, NOT an agent framework, and NOT a business CRUD app.
+
+## Hard Tech-Stack Constraints
+
+- Backend: **Go only**. No Python, Node, Rust, or other backend languages.
+- Database: **SQLite** (`modernc.org/sqlite` preferred; `mattn/go-sqlite3` acceptable).
+- HTTP: **`net/http`** standard library, or **`chi`** as the only acceptable third-party router.
+- IDs: **UUID strings** for all primary keys.
+- No ORM. Raw SQL with the `database/sql` package only.
+- No Redis, PostgreSQL, Kafka, or any external service dependency in v0.1.
+- No AI/LLM libraries. No agent frameworks.
+
+## Module Path
+
+```
+github.com/diaoyuxuan/durableflow
+```
+
+## Current Version in Development
+
+**v0.1** — Single-node workflow engine. See `docs/01_roadmap_and_implementation_steps.md` for scope.
+
+## What Must NOT Be Built in v0.1
+
+```
+TypeScript dashboard
+PostgreSQL
+Redis
+Distributed workers
+Worker heartbeat / task lease
+Shell executor
+HTTP executor
+Manual retry API
+Authentication
+DAG parallel steps
+Docker Compose
+SDKs
+```

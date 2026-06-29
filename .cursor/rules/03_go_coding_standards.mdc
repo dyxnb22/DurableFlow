@@ -1,0 +1,70 @@
+---
+description: Go coding standards, error handling conventions, and testing requirements for DurableFlow.
+globs: ["**/*.go"]
+alwaysApply: false
+---
+
+# Go Coding Standards
+
+## General Rules
+
+- All Go code must pass `go vet ./...` with zero warnings.
+- Format with `gofmt` — no style deviations.
+- No unused imports, variables, or functions.
+- No `init()` functions.
+- No package-level `var` for mutable state. Use constructors.
+
+## Error Handling
+
+- Return `error` as the last return value. Never panic on expected failures.
+- Wrap errors with context: `fmt.Errorf("CreateWorkflow: %w", err)`.
+- Do not discard errors with `_` unless the error is provably irrelevant (e.g., `rows.Close()`).
+- Never use `log.Fatal` or `os.Exit` outside of `main.go`.
+
+## Context
+
+- Every function that does I/O (DB, HTTP, executor) takes `ctx context.Context` as its first parameter.
+- Respect context cancellation. Check `ctx.Err()` or use `select` with `ctx.Done()` in loops.
+- Use `context.WithTimeout` for step execution, not `time.Sleep` for timeout enforcement.
+
+## Naming
+
+- Acronyms: `WorkflowID` not `WorkflowId`, `runID` not `runId` (Go convention).
+- Interface names: single-method interfaces end in `-er` where idiomatic (`Executor`, not `ExecutorInterface`).
+- Repository structs: `SQLiteWorkflowRepository`, not `WorkflowRepositoryImpl`.
+
+## Comments
+
+- Do not comment what code does. Only comment WHY when the reason is non-obvious.
+- No multi-line docstrings for trivial methods.
+- No TODO comments unless instructed to leave them.
+
+## Structs and JSON
+
+- Use `json:"snake_case"` tags on all structs exposed through the API.
+- Use `omitempty` only when the field is genuinely optional in the JSON contract.
+- Nullable timestamps: use `*time.Time` (pointer) for fields that may not be set yet (e.g., `FinishedAt`).
+
+## Database
+
+- Use `database/sql` only. No ORM.
+- Use named parameters or positional `?` placeholders — never string-concatenate SQL.
+- Always close `*sql.Rows` with `defer rows.Close()` immediately after opening.
+- Run migrations from embedded SQL or a `migration.go` file, not external files.
+- Use a transaction for multi-table writes (e.g., creating a workflow + its steps).
+
+## Testing
+
+- Test files: `*_test.go` in the same package or in `tests/`.
+- Use `testing.T` only — no third-party test frameworks (testify is acceptable for assertions if already in go.mod, but not required).
+- Table-driven tests for state machine transitions.
+- Tests must not hit the network. Use in-memory SQLite (`:memory:`) for repository tests.
+- Minimum required tests before v0.1 is tagged:
+  ```
+  TestWorkflowSuccessfulExecution
+  TestStepRetryThenSuccess
+  TestStepRetryExhausted
+  TestTimeoutTriggersRetry
+  TestInvalidStateTransitionRejected
+  TestExecutionEventsRecorded
+  ```

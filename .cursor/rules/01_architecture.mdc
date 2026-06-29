@@ -1,0 +1,74 @@
+---
+description: Module structure, package boundaries, dependency rules, and repository pattern for DurableFlow.
+globs:
+alwaysApply: true
+---
+
+# Architecture Rules
+
+## Directory Layout
+
+Do not create packages or directories outside this structure without explicit discussion.
+
+```
+cmd/durableflow-server/main.go     — entrypoint only, wires dependencies
+internal/api/                      — HTTP handlers, request/response types
+internal/model/                    — domain structs and status constants (no DB logic here)
+internal/storage/                  — SQLite init, migrations, repositories
+internal/engine/                   — workflow execution, state machine, retry policy
+internal/executor/                 — executor interface + mock implementation
+internal/scheduler/                — triggers engine runs (thin in v0.1)
+docs/                              — markdown design docs, do not modify during coding
+examples/                          — example workflow JSON files
+tests/                             — integration or engine-level tests
+```
+
+## Package Dependency Rules
+
+```
+api        → engine, model, storage
+engine     → model, storage, executor
+executor   → model
+storage    → model
+scheduler  → engine, storage
+model      → (no internal deps)
+```
+
+`model` has zero internal imports — it is the leaf package.
+`api` must not import `engine` internals directly; go through defined interfaces.
+Do NOT create circular imports.
+
+## Repository Pattern
+
+Storage access goes through repository types. Define interfaces in `internal/storage/`:
+
+```go
+type WorkflowRepository interface {
+    Create(ctx context.Context, wf model.Workflow) error
+    List(ctx context.Context) ([]model.Workflow, error)
+    Get(ctx context.Context, id string) (model.Workflow, error)
+}
+
+type RunRepository interface {
+    CreateRun(ctx context.Context, run model.WorkflowRun) error
+    GetRun(ctx context.Context, id string) (model.WorkflowRun, error)
+    UpdateRunStatus(ctx context.Context, id string, status model.WorkflowStatus, ...) error
+    CreateStepRun(ctx context.Context, sr model.StepRun) error
+    UpdateStepRun(ctx context.Context, sr model.StepRun) error
+    ListStepRuns(ctx context.Context, runID string) ([]model.StepRun, error)
+    AppendEvent(ctx context.Context, ev model.ExecutionEvent) error
+    ListEvents(ctx context.Context, runID string) ([]model.ExecutionEvent, error)
+}
+```
+
+Concrete SQLite implementations live in `storage/workflow_repository.go` and `storage/run_repository.go`.
+
+## Dependency Injection
+
+- No global variables for DB connections or repositories.
+- Pass dependencies through struct constructors: `NewWorkflowEngine(repo RunRepository, exec executor.Executor) *WorkflowEngine`.
+- `main.go` is the only place that wires everything together.
+
+## No Exported APIs Between Internal Packages
+
+All packages live under `internal/`. Nothing is exported for external consumption in v0.1.
